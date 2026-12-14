@@ -1,0 +1,152 @@
+[gd_scene format=3 uid="uid://8vigyebeb2di"]
+
+[ext_resource type="Script" uid="uid://v6lewcpap7xi" path="res://scenes/diablo_capataz.gd" id="1_cxubk"]
+[ext_resource type="Texture2D" uid="uid://i1but8v1oj5t" path="res://assets/diablo_capataz_ok.png" id="2_cxubk"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_xrivr"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2weml"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1120, 652, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0yrkd"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1370, 652, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4pg0i"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1620, 652, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1ssou"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1870, 652, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_cxubk"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(126, 1447, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_c0lgs"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(376, 1447, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_khbhb"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(626, 1447, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ov4i3"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(876, 1447, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_r5655"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1110, 37, 261, 362)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_ida6e"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1371, 37, 261, 362)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_fhnbl"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1632, 37, 261, 362)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_jpsgo"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1893, 37, 261, 362)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5pu77"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1376, 1447, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8p7m0"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1626, 1447, 250, 275)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qrdor"]
+atlas = ExtResource("2_cxubk")
+region = Rect2(1876, 1447, 250, 275)
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_i4ctq"]
+animations = [{
+"frames": [],
+"loop": 1,
+"name": &"atacar",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_2weml")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_0yrkd")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_4pg0i")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_1ssou")
+}],
+"loop": 1,
+"name": &"caminar",
+"speed": 6.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_cxubk")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_c0lgs")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_khbhb")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ov4i3")
+}],
+"loop": 1,
+"name": &"dano",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_r5655")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_ida6e")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_fhnbl")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_jpsgo")
+}],
+"loop": 1,
+"name": &"default",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_5pu77")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_8p7m0")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_qrdor")
+}],
+"loop": 1,
+"name": &"morir",
+"speed": 6.0
+}]
+
+[node name="DiabloCapataz" type="CharacterBody2D" unique_id=607172342]
+script = ExtResource("1_cxubk")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=675821382]
+shape = SubResource("RectangleShape2D_xrivr")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="CollisionShape2D" unique_id=1061456685]
+texture_filter = 1
+position = Vector2(0.99999976, -5.9604645e-08)
+scale = Vector2(0.12, 0.12)
+sprite_frames = SubResource("SpriteFrames_i4ctq")
+frame_progress = 0.8195256

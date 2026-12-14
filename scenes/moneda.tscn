@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://c045jyqv2dyw6"]
+
+[ext_resource type="Script" uid="uid://db00x1p3xhbms" path="res://scenes/moneda.gd" id="1_47csj"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_xrivr"]
+
+[node name="Moneda" type="Area2D" unique_id=671292442]
+script = ExtResource("1_47csj")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=2034713380]
+shape = SubResource("CircleShape2D_xrivr")
