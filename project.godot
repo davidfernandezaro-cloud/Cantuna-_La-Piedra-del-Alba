@@ -11,9 +11,13 @@ config_version=5
 [application]
 
 config/name="pyweekend_rpg"
-run/main_scene="uid://i6e3b5lsano1"
+run/main_scene="uid://drb6qm4cxc1ms"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+
+GameManager="*uid://dgwd7l7iu52n6"
 
 [display]
 

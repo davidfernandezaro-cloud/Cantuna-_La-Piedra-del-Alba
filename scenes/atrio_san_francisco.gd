@@ -14,6 +14,25 @@ extends Node2D
 const TEXTURA_DIABLO: Texture2D = preload("res://assets/devil_.png")
 const TEXTURA_HUMANO: Texture2D = preload("res://assets/mPlayer_ [human].png")
 
+const PATRON_CORAZON: Array[String] = [
+	"................",
+	"................",
+	"..RRR.....RRR...",
+	".RWWWR...RRRRR..",
+	"RWWRRRRRRRRRRRR.",
+	"RWRRRRRRRRRRRRR.",
+	"RRRRRRRRRRRRRRD.",
+	"RRRRRRRRRRRRRRD.",
+	".RRRRRRRRRRRRD..",
+	"..RRRRRRRRRRD...",
+	"...RRRRRRRRD....",
+	"....RRRRRRD.....",
+	".....RRRRD......",
+	"......RRD.......",
+	".......D........",
+	"................"
+]
+
 enum Acto {
 	INTRO_CINEMATICA,
 	ACTO1_PLANOS,
@@ -24,6 +43,7 @@ enum Acto {
 	ACTO4_ASCENSO,
 	ACTO5_ALBA_SIGILO,
 	ACTO5_ALBA_JEFE,
+	ACTO6_PORTAL_CANTERA,
 	FIN
 }
 
@@ -33,24 +53,28 @@ var ruta_elegida: String = ""
 var textura_flecha: Texture2D
 var fraile_npc: Area2D
 var aviso_fraile: Label
-var aprendiz_npc: Area2D
 var fachada_san_francisco: Node2D
 var muro_ladrillos: Node2D
 var flecha_guia: Node2D
+var portal_cantera: Area2D
 
-var corazones_label: Label
+var contenedor_corazones: HBoxContainer
+var tex_corazon_lleno: ImageTexture
+var tex_corazon_latido: ImageTexture
+var tex_corazon_vacio: ImageTexture
+var frames_moneda: SpriteFrames
+var icono_moneda_hud: AnimatedSprite2D
+var monedas_label: Label
 var acto_label: Label
 var objetivo_label: Label
 var barra_jefe: ProgressBar
 
-# Musica procedural propia (Andina nocturna + Tension del Diablo)
 var musica_activa: bool = true
 var timer_musica: float = 0.0
 var paso_musica: int = 0
 const NOTAS_NOCHE: Array[float] = [293.66, 349.23, 392.00, 440.00, 523.25, 440.00, 392.00, 349.23, 293.66, 261.63, 293.66, 349.23, 392.00, 349.23, 293.66, 0.0]
 const NOTAS_DIABLO: Array[float] = [146.83, 146.83, 220.00, 155.56, 146.83, 146.83, 233.08, 220.00, 146.83, 174.61, 220.00, 233.08, 220.00, 174.61, 155.56, 146.83]
 
-# Pantalla de creditos finales
 var panel_creditos: Panel
 var mostrando_creditos: bool = false
 
@@ -78,10 +102,24 @@ var timer_spawn: float = 2.4
 var tiene_agua_bendita: bool = false
 var piedra_grabada_lista: bool = false
 
-var tiempo_alba: float = 65.0
+var tiempo_alba: float = 50.0
 var en_tienda: bool = false
 
 func _ready() -> void:
+	GameManager.vida = GameManager.vida_max
+	GameManager.monedas = 0
+	GameManager.dano_espada = 1
+	GameManager.alcance_espada = 28.0
+	GameManager.nivel_espada = 1
+	GameManager.tiene_cincel = false
+
+	var reproductor_propio: AudioStreamPlayer = AudioStreamPlayer.new()
+	reproductor_propio.name = "MusicaPropia"
+	reproductor_propio.stream = load("res://assets/musica_atrio.wav")
+	reproductor_propio.volume_db = 2.0
+	add_child(reproductor_propio)
+	reproductor_propio.play()
+	
 	textura_flecha = load("res://assets/flecha.png") if ResourceLoader.exists("res://assets/flecha.png") else _crear_textura_flecha_pixel()
 	if tilemap:
 		tilemap.visible = true
@@ -125,28 +163,173 @@ func _limpiar_fondo_blanco_cofre() -> void:
 	cofre_cantuna.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	cofre_cantuna.visible = false
 
+# --- PIXEL ART PROCEDURAL: CORAZONES, MONEDAS, PERGAMINO Y AGUA BENDITA ---
+func _generar_textura_corazon(lleno: bool, latido: bool = false) -> ImageTexture:
+	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+
+	var col_borde: Color = Color("#2b0909") if lleno else Color("#1f1f24")
+	var col_rojo: Color = Color("#ff2a55") if lleno else Color("#3a3a44")
+	var col_sombra: Color = Color("#b5173c") if lleno else Color("#282830")
+	var col_brillo: Color = Color("#ffffff") if lleno else Color("#555562")
+
+	for y in range(16):
+		for x in range(16):
+			var ch: String = PATRON_CORAZON[y][x]
+			if ch == ".":
+				continue
+			var c: Color = col_rojo
+			if ch == "W":
+				c = col_brillo
+			elif ch == "D":
+				c = col_sombra
+			img.set_pixel(x, y, c)
+
+	var copia: Image = img.duplicate()
+	for y in range(1, 15):
+		for x in range(1, 15):
+			if copia.get_pixel(x, y).a == 0.0:
+				if (copia.get_pixel(x - 1, y).a > 0.0 or copia.get_pixel(x + 1, y).a > 0.0
+				or copia.get_pixel(x, y - 1).a > 0.0 or copia.get_pixel(x, y + 1).a > 0.0):
+					img.set_pixel(x, y, col_borde)
+
+	if latido:
+		img.resize(18, 18, Image.INTERPOLATE_NEAREST)
+		img = img.get_region(Rect2i(1, 1, 16, 16))
+
+	return ImageTexture.create_from_image(img)
+
+func _generar_frames_moneda() -> SpriteFrames:
+	var frames: SpriteFrames = SpriteFrames.new()
+	frames.set_animation_speed("default", 9.0)
+	frames.set_animation_loop("default", true)
+
+	var anchos: Array[int] = [12, 10, 6, 2, 6, 10]
+	var borde: Color = Color("#5c3a00")
+	var oro_claro: Color = Color("#ffe66d")
+	var oro_medio: Color = Color("#ffbe0b")
+	var oro_sombra: Color = Color("#fb8500")
+
+	for w in anchos:
+		var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var x0: int = 8 - int(w / 2)
+		var x1: int = x0 + w - 1
+
+		for y in range(2, 14):
+			for x in range(x0, x1 + 1):
+				if (y == 2 or y == 13) and (x == x0 or x == x1) and w > 4:
+					continue
+				if x == x0 or x == x1 or y == 2 or y == 13:
+					img.set_pixel(x, y, borde)
+				elif x == x0 + 1 and y < 11:
+					img.set_pixel(x, y, oro_claro)
+				elif x == x1 - 1 or y == 12:
+					img.set_pixel(x, y, oro_sombra)
+				else:
+					img.set_pixel(x, y, oro_medio)
+					if w >= 6 and x == 8 and y >= 5 and y <= 10:
+						img.set_pixel(x, y, oro_claro)
+
+		frames.add_frame("default", ImageTexture.create_from_image(img))
+
+	return frames
+
+func _crear_textura_pergamino_pixel() -> ImageTexture:
+	var patron: Array[String] = [
+		"................",
+		"...BBBBBBBBBB...",
+		"..BLLLLLLLLLLB..",
+		"..BSSSSSSSSSSB..",
+		"...BPPPPPPPPB...",
+		"...BPTTTTTTPB...",
+		"...BPPPPPPPPB...",
+		"...BPTTTTTTPB...",
+		"...BPPPPPPPPB...",
+		"...BPTTTTPPPB...",
+		"...BPPPPPPPPB...",
+		"..BLLLLLLLLLLB..",
+		"..BSSSSSSSSSSB..",
+		"...BBBBBBBBBB...",
+		"................",
+		"................"
+	]
+	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in range(16):
+		for x in range(16):
+			var ch: String = patron[y][x]
+			if ch == ".":
+				continue
+			var c: Color = Color("#e9d8a6")
+			if ch == "B":
+				c = Color("#3d2516")
+			elif ch == "L":
+				c = Color("#fff3b0")
+			elif ch == "S":
+				c = Color("#ca9e67")
+			elif ch == "T":
+				c = Color("#7f5539")
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+func _crear_textura_agua_bendita() -> ImageTexture:
+	var patron: Array[String] = [
+		"......BBBB......",
+		".....BCCCCB.....",
+		".....BCCCCB.....",
+		"......BBBB......",
+		".....BGGGGGB....",
+		"....BGWWWWGGB...",
+		"...BGWAAAAAGGB..",
+		"...BGWAAAAAAGB..",
+		"...BGAAAAAAAGB..",
+		"...BGAAAAAAAGB..",
+		"...BGAAAAAAAGB..",
+		"....BGAAAAAGB...",
+		".....BBBBBBB....",
+		"................",
+		"................",
+		"................"
+	]
+	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in range(16):
+		for x in range(16):
+			var ch: String = patron[y][x]
+			if ch == ".":
+				continue
+			var c: Color = Color("#4cc9f0")
+			if ch == "B":
+				c = Color("#1d3557")
+			elif ch == "C":
+				c = Color("#bc6c25")
+			elif ch == "G":
+				c = Color("#a8dadc")
+			elif ch == "W":
+				c = Color("#ffffff")
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
 # --- MUSICA PROCEDURAL TEMATICA ---
-func _actualizar_musica(delta: float) -> void:
-	if not musica_activa:
-		return
-	timer_musica -= delta
-	if timer_musica > 0.0:
-		return
 
-	var modo_diablo: bool = acto in [Acto.ACTO2_PACTO, Acto.ACTO2_OBREROS, Acto.ACTO2_OLEADAS, Acto.ACTO5_ALBA_SIGILO, Acto.ACTO5_ALBA_JEFE]
-	if modo_diablo:
-		timer_musica = 0.21
-		var freq: float = NOTAS_DIABLO[paso_musica % NOTAS_DIABLO.size()]
-		if freq > 0.0:
-			reproducir_tono(freq, 0.17, 0.045)
-	else:
-		timer_musica = 0.36
-		var freq: float = NOTAS_NOCHE[paso_musica % NOTAS_NOCHE.size()]
-		if freq > 0.0:
-			reproducir_tono(freq, 0.30, 0.04)
-	paso_musica += 1
+func _actualizar_musica(_delta: float) -> void:
+	var m_jefe: AudioStreamPlayer = get_node_or_null("MusicaJefeAtrio")
+	var m_normal: AudioStreamPlayer = get_node_or_null("MusicaPropia")
+	if m_jefe:
+		if m_normal and m_normal.playing:
+			m_normal.stop()
+		if musica_activa and not m_jefe.playing:
+			m_jefe.play()
+		elif not musica_activa and m_jefe.playing:
+			m_jefe.stop()
+	elif m_normal:
+		if musica_activa and not m_normal.playing:
+			m_normal.play()
+		elif not musica_activa and m_normal.playing:
+			m_normal.stop()
 
-# --- PANEL DE CREDITOS FINALES (ESPOL · PYWEEKEND · CANTUNA) ---
+# --- PANEL DE CREDITOS FINALES ---
 func _crear_panel_creditos() -> void:
 	var capa_cred: CanvasLayer = CanvasLayer.new()
 	capa_cred.layer = 10
@@ -294,8 +477,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_E, KEY_F] and is_instance_valid(fraile_npc):
-			if jugador.global_position.distance_to(fraile_npc.global_position) < 26.0 and not panel.visible:
+		if event.keycode in [KEY_E, KEY_F] and not panel.visible:
+			if is_instance_valid(portal_cantera) and jugador.global_position.distance_to(portal_cantera.global_position) < 38.0:
+				get_tree().change_scene_to_file("res://scenes/cantera_pichincha.tscn")
+				return
+			if is_instance_valid(fraile_npc) and jugador.global_position.distance_to(fraile_npc.global_position) < 26.0:
 				if acto == Acto.ACTO3_RELIQUIAS and tiene_agua_bendita and not piedra_grabada_lista:
 					_completar_grabado_piedra()
 				else:
@@ -391,7 +577,11 @@ func _actualizar_cielo_por_acto() -> void:
 			cielo_fondo.modulate = Color(0.68, 0.55, 0.82)
 		Acto.ACTO4_ASCENSO:
 			cielo_fondo.modulate = Color(0.95, 0.68, 0.58)
-		Acto.ACTO5_ALBA_SIGILO, Acto.ACTO5_ALBA_JEFE, Acto.FIN:
+		Acto.ACTO5_ALBA_SIGILO, Acto.ACTO5_ALBA_JEFE:
+			cielo_fondo.modulate = Color(1.05, 0.75, 0.55)
+		Acto.ACTO6_PORTAL_CANTERA:
+			cielo_fondo.modulate = Color(0.58, 0.25, 0.52)
+		Acto.FIN:
 			cielo_fondo.modulate = Color(1.15, 0.92, 0.68)
 
 # --- COLISIONES Y ESCENARIO ---
@@ -441,17 +631,6 @@ func _crear_personajes_atrio() -> void:
 
 	add_child(fraile_npc)
 
-	aprendiz_npc = Area2D.new()
-	aprendiz_npc.position = Vector2(jugador.position.x + 125, suelo_y)
-	var spr_a: Sprite2D = Sprite2D.new()
-	spr_a.texture = TEXTURA_HUMANO
-	spr_a.region_enabled = true
-	spr_a.region_rect = Rect2(0, 0, 32, 32)
-	spr_a.modulate = Color(0.58, 0.78, 0.95)
-	spr_a.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	aprendiz_npc.add_child(spr_a)
-	add_child(aprendiz_npc)
-
 func _preparar_acto1() -> void:
 	diablo_npc.visible = false
 	diablo_npc.monitoring = false
@@ -459,19 +638,24 @@ func _preparar_acto1() -> void:
 	var bx: float = jugador.global_position.x
 	var by: float = jugador.global_position.y
 	var pos_planos: Array[Vector2] = [
-		Vector2(bx - 115, by - 36),
-		Vector2(bx + 190, by - 14),
-		Vector2(bx + 340, by - 55)
+		Vector2(bx - 105, by - 22),
+		Vector2(bx + 165, by - 16),
+		Vector2(bx + 310, by - 28)
 	]
+	var tex_pergamino: ImageTexture = _crear_textura_pergamino_pixel()
 	for p in pos_planos:
 		var plano: Area2D = Area2D.new()
 		plano.add_to_group("planos")
 		plano.global_position = p
-		var hoja: ColorRect = ColorRect.new()
-		hoja.size = Vector2(10, 12)
-		hoja.position = Vector2(-5, -6)
-		hoja.color = Color("#fff3b0")
-		plano.add_child(hoja)
+		plano.z_index = 12
+		var spr: Sprite2D = Sprite2D.new()
+		spr.texture = tex_pergamino
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		spr.scale = Vector2(1.3, 1.3)
+		plano.add_child(spr)
+		var tw: Tween = create_tween().set_loops()
+		tw.tween_property(spr, "position:y", -3.0, 0.55)
+		tw.tween_property(spr, "position:y", 3.0, 0.55)
 		add_child(plano)
 
 	var pos_cajas: Array[Vector2] = [
@@ -510,12 +694,25 @@ func romper_caja(caja: Node2D) -> void:
 func _soltar_botin(pos: Vector2) -> void:
 	var item: Area2D = Area2D.new()
 	item.position = pos
+	item.z_index = 10
 	var es_corazon: bool = (jugador.vida < jugador.vida_max) and (randf() < 0.65)
-	var vis: ColorRect = ColorRect.new()
-	vis.size = Vector2(8, 8)
-	vis.position = Vector2(-4, -4)
-	vis.color = Color("#ff3b5c") if es_corazon else Color("#ffd166")
-	item.add_child(vis)
+
+	if es_corazon:
+		var spr_c: Sprite2D = Sprite2D.new()
+		spr_c.texture = tex_corazon_lleno
+		spr_c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		spr_c.scale = Vector2(0.85, 0.85)
+		item.add_child(spr_c)
+		var tw: Tween = create_tween().set_loops()
+		tw.tween_property(spr_c, "scale", Vector2(1.05, 1.05), 0.28)
+		tw.tween_property(spr_c, "scale", Vector2(0.85, 0.85), 0.28)
+	else:
+		var spr_m: AnimatedSprite2D = AnimatedSprite2D.new()
+		spr_m.sprite_frames = frames_moneda
+		spr_m.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		spr_m.scale = Vector2(1.15, 1.15)
+		item.add_child(spr_m)
+		spr_m.play("default")
 
 	var col: CollisionShape2D = CollisionShape2D.new()
 	var circ: CircleShape2D = CircleShape2D.new()
@@ -541,13 +738,39 @@ func _crear_hud() -> void:
 	var capa: CanvasLayer = CanvasLayer.new()
 	add_child(capa)
 
-	corazones_label = Label.new()
-	corazones_label.position = Vector2(14, 8)
-	corazones_label.add_theme_font_size_override("font_size", 18)
-	corazones_label.add_theme_color_override("font_color", Color("#ff3b5c"))
-	corazones_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	corazones_label.add_theme_constant_override("outline_size", 3)
-	capa.add_child(corazones_label)
+	tex_corazon_lleno = _generar_textura_corazon(true, false)
+	tex_corazon_latido = _generar_textura_corazon(true, true)
+	tex_corazon_vacio = _generar_textura_corazon(false, false)
+	frames_moneda = _generar_frames_moneda()
+
+	contenedor_corazones = HBoxContainer.new()
+	contenedor_corazones.position = Vector2(14, 10)
+	contenedor_corazones.add_theme_constant_override("separation", 3)
+	capa.add_child(contenedor_corazones)
+
+	for i in range(jugador.vida_max):
+		var c_rect: TextureRect = TextureRect.new()
+		c_rect.texture = tex_corazon_lleno
+		c_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		c_rect.custom_minimum_size = Vector2(16, 16)
+		c_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		contenedor_corazones.add_child(c_rect)
+
+	icono_moneda_hud = AnimatedSprite2D.new()
+	icono_moneda_hud.sprite_frames = frames_moneda
+	icono_moneda_hud.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icono_moneda_hud.position = Vector2(125, 18)
+	icono_moneda_hud.scale = Vector2(1.3, 1.3)
+	capa.add_child(icono_moneda_hud)
+	icono_moneda_hud.play("default")
+
+	monedas_label = Label.new()
+	monedas_label.position = Vector2(139, 10)
+	monedas_label.add_theme_font_size_override("font_size", 13)
+	monedas_label.add_theme_color_override("font_color", Color("#ffd166"))
+	monedas_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	monedas_label.add_theme_constant_override("outline_size", 3)
+	capa.add_child(monedas_label)
 
 	acto_label = Label.new()
 	acto_label.position = Vector2(16, 30)
@@ -576,46 +799,53 @@ func _crear_hud() -> void:
 	actualizar_hud()
 
 func actualizar_hud() -> void:
-	var corazones: String = ""
-	for i in range(jugador.vida_max):
-		corazones += "♥ " if i < jugador.vida else "♡ "
+	if is_instance_valid(contenedor_corazones):
+		for i in range(contenedor_corazones.get_child_count()):
+			var c_rect: TextureRect = contenedor_corazones.get_child(i) as TextureRect
+			if c_rect:
+				c_rect.texture = tex_corazon_lleno if i < jugador.vida else tex_corazon_vacio
+
 	var equipo: String = " | Cincel" if jugador.tiene_cincel else ""
-	corazones_label.text = "%s  Monedas: %d%s" % [corazones, jugador.monedas, equipo]
+	if is_instance_valid(monedas_label):
+		monedas_label.text = "x%d%s" % [jugador.monedas, equipo]
 
 	match acto:
 		Acto.INTRO_CINEMATICA:
 			acto_label.text = "QUITO · Noche en el Atrio de San Francisco"
 			objetivo_label.text = ""
 		Acto.ACTO1_PLANOS:
-			acto_label.text = "ACTO I · El Plazo de San Francisco (01:00 AM)"
-			objetivo_label.text = "Recoge los planos del atrio: %d/%d" % [planos_recogidos, TOTAL_PLANOS]
+			acto_label.text = "ACTO I · El Plazo de San Francisco"
+			objetivo_label.text = "Recoge los pergaminos del atrio: %d/%d" % [planos_recogidos, TOTAL_PLANOS]
 		Acto.ACTO2_PACTO:
-			acto_label.text = "ACTO II · El Pacto a Medianoche (02:30 AM)"
-			objetivo_label.text = "Acércate al Diablo en el atrio ➜"
+			acto_label.text = "ACTO II · El Pacto a Medianoche"
+			objetivo_label.text = "Acércate al Diablo junto a los braseros del atrio ➜"
 		Acto.ACTO2_OBREROS:
-			acto_label.text = "ACTO II · La Obra Infernal (03:15 AM)"
-			var est: String = "¡Guárdala en tu cofre con poncho!" if cargando_piedra else "Golpea diablillos obreros o recoge piedras"
-			objetivo_label.text = "Piedras ocultas: %d/%d | %s" % [piedras_escondidas, META_PIEDRAS, est]
+			acto_label.text = "ACTO II · La Obra Infernal"
+			var est: String = "¡Guárdala en el cofre!" if cargando_piedra else "Intercepta a los diablillos obreros"
+			objetivo_label.text = "Monedas ocultas: %d/%d · %s" % [piedras_escondidas, META_PIEDRAS, est]
 		Acto.ACTO2_OLEADAS:
-			acto_label.text = "ACTO II · Defensa del Atrio (03:15 AM)"
+			acto_label.text = "ACTO II · Defensa del Atrio"
 			objetivo_label.text = "Repele a los demonios: %d/%d" % [bajas_oleada, META_BAJAS]
 		Acto.ACTO3_RELIQUIAS:
-			acto_label.text = "ACTO III · La Inscripción Sagrada (04:20 AM)"
+			acto_label.text = "ACTO III · La Inscripción Sagrada"
 			if not tiene_agua_bendita:
 				objetivo_label.text = "Usa el Cincel para romper el muro agrietado y toma el Agua Bendita"
 			elif not piedra_grabada_lista:
 				objetivo_label.text = "Acércate a Fray Jodoco y presiona [E] para grabar la piedra"
 		Acto.ACTO4_ASCENSO:
-			acto_label.text = "ACTO IV · Ascenso a la Fachada (05:10 AM)"
+			acto_label.text = "ACTO IV · Ascenso a la Fachada"
 			objetivo_label.text = "Sube las escaleras hacia la Iglesia de San Francisco ➜"
 		Acto.ACTO5_ALBA_SIGILO:
-			acto_label.text = "ACTO V · El Engaño de Cantuña (05:45 AM)"
-			objetivo_label.text = "¡Resiste hasta que suenen las campanas del alba! %ds" % int(ceil(tiempo_alba))
+			acto_label.text = "ACTO V · El Engaño de Cantuña"
+			objetivo_label.text = "¡Resiste el ataque hasta el alba! %ds" % int(ceil(tiempo_alba))
 		Acto.ACTO5_ALBA_JEFE:
-			acto_label.text = "ACTO V · Duelo antes del Alba (05:45 AM)"
-			objetivo_label.text = "Derrota al Diablo Mayor"
+			acto_label.text = "ACTO V · Duelo antes del Alba"
+			objetivo_label.text = "Derrota al Diablo Mayor en el atrio"
+		Acto.ACTO6_PORTAL_CANTERA:
+			acto_label.text = "ACTO VI · La Huida al Pichincha"
+			objetivo_label.text = "¡El Diablo huyó con tu contrato! Entra al Portal Volcánico [E] ➜"
 		Acto.FIN:
-			acto_label.text = "LEYENDA COMPLETADA"
+			acto_label.text = "FIN DE LA NOCHE"
 			objetivo_label.text = ""
 
 func _crear_flecha_guia() -> void:
@@ -658,6 +888,11 @@ func _actualizar_flecha_guia() -> void:
 				objetivo = fraile_npc.global_position
 		Acto.ACTO4_ASCENSO:
 			objetivo = Vector2(945.0, 145.0)
+		Acto.ACTO6_PORTAL_CANTERA:
+			if is_instance_valid(portal_cantera):
+				objetivo = portal_cantera.global_position
+			else:
+				visible_flecha = false
 		_:
 			visible_flecha = false
 
@@ -696,10 +931,15 @@ func _estilizar_dialogo() -> void:
 func _process(delta: float) -> void:
 	_actualizar_musica(delta)
 
+	if is_instance_valid(contenedor_corazones):
+		var latiendo: bool = sin(Time.get_ticks_msec() * 0.006) > 0.72
+		for i in range(contenedor_corazones.get_child_count()):
+			var c_rect: TextureRect = contenedor_corazones.get_child(i) as TextureRect
+			if c_rect and i < jugador.vida:
+				c_rect.texture = tex_corazon_latido if latiendo else tex_corazon_lleno
+
 	if is_instance_valid(fraile_npc):
 		fraile_npc.get_child(0).flip_h = jugador.global_position.x < fraile_npc.global_position.x
-	if is_instance_valid(aprendiz_npc):
-		aprendiz_npc.get_child(0).flip_h = jugador.global_position.x < aprendiz_npc.global_position.x
 
 	if acto == Acto.INTRO_CINEMATICA:
 		flecha_guia.visible = false
@@ -734,8 +974,10 @@ func _process(delta: float) -> void:
 					actualizar_hud()
 					if planos_recogidos >= TOTAL_PLANOS:
 						acto = Acto.ACTO2_PACTO
+						diablo_npc.position.y = 208.0
 						diablo_npc.visible = true
 						diablo_npc.monitoring = true
+						_crear_referencia_pacto_diablo(diablo_npc.position)
 						_actualizar_cielo_por_acto()
 						actualizar_hud()
 
@@ -807,8 +1049,92 @@ func _process(delta: float) -> void:
 			actualizar_hud()
 			if tiempo_alba <= 0.0:
 				_limpiar_enemigos_y_balas()
-				reproducir_tono(523.25, 0.55, 0.35)
-				_victoria("¡Sonaron las campanas del alba! El Diablo vio la inscripción sagrada y huyó derrotado.")
+				reproducir_tono(523.25, 0.45, 0.30)
+				_abrir_portal_cantera_continuar("¡El Diablo vio la inscripción sagrada y huyó hacia la Cantera del Pichincha llevándose el contrato! Persíguelo por el portal.")
+
+func _crear_referencia_pacto_diablo(pos: Vector2) -> void:
+	if get_node_or_null("ReferenciaPacto"):
+		return
+	var circulo_pacto: Node2D = Node2D.new()
+	circulo_pacto.name = "ReferenciaPacto"
+	circulo_pacto.position = Vector2(pos.x, 212.0)
+	circulo_pacto.z_index = 0 # Detras del Diablo para nunca taparlo
+
+	# 1. Sello runico pixel art en el suelo bajo sus pies
+	var img_sello: Image = Image.create(32, 8, false, Image.FORMAT_RGBA8)
+	img_sello.fill(Color(0, 0, 0, 0))
+	for x in range(4, 28):
+		img_sello.set_pixel(x, 5, Color(0.10, 0.05, 0.14, 0.70))
+		img_sello.set_pixel(x, 6, Color(0.10, 0.05, 0.14, 0.50))
+		if x % 3 != 0:
+			img_sello.set_pixel(x, 4, Color("#9d0208"))
+		if x % 6 == 0:
+			img_sello.set_pixel(x, 3, Color("#ffba08"))
+
+	var spr_sello: Sprite2D = Sprite2D.new()
+	spr_sello.texture = ImageTexture.create_from_image(img_sello)
+	spr_sello.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr_sello.position = Vector2(0, 6)
+	circulo_pacto.add_child(spr_sello)
+
+	# 2. Dos braseros coloniales de piedra en pixel art 16x16 a los lados
+	var tex_brasero: ImageTexture = _crear_textura_brasero_pixel()
+	for bx in [-28.0, 28.0]:
+		var spr_b: Sprite2D = Sprite2D.new()
+		spr_b.texture = tex_brasero
+		spr_b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		spr_b.position = Vector2(bx, 1)
+		circulo_pacto.add_child(spr_b)
+
+		var tw: Tween = create_tween().set_loops()
+		tw.tween_property(spr_b, "modulate", Color(1.25, 1.15, 1.0), 0.22)
+		tw.tween_property(spr_b, "modulate", Color(0.95, 0.90, 0.90), 0.22)
+
+	add_child(circulo_pacto)
+
+func _crear_textura_brasero_pixel() -> ImageTexture:
+	var patron: Array[String] = [
+		".......YY.......",
+		"......YOOY......",
+		".....YORROY.....",
+		"....YOORROOY....",
+		"....BORRRROB....",
+		"...BMMMMMMMMB...",
+		"....BMMMMMMB....",
+		".....BSSSSB.....",
+		"......BSSB......",
+		"......BSSB......",
+		".....BSSSSB.....",
+		"....BPPPPPPB....",
+		"...BPPPPPPPPB...",
+		"...BBBBBBBBBB...",
+		"................",
+		"................"
+	]
+	var img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in range(16):
+		for x in range(16):
+			var ch: String = patron[y][x]
+			if ch == ".":
+				continue
+			var c: Color = Color("#6c757d")
+			if ch == "B":
+				c = Color("#1b1b22") # Contorno oscuro
+			elif ch == "Y":
+				c = Color("#fff3b0") # Punta llama amarilla
+			elif ch == "O":
+				c = Color("#ff9f1c") # Fuego naranja
+			elif ch == "R":
+				c = Color("#e63946") # Brasa roja
+			elif ch == "M":
+				c = Color("#343a40") # Cuenco de hierro
+			elif ch == "S":
+				c = Color("#495057") # Columna de piedra
+			elif ch == "P":
+				c = Color("#8d99ae") # Base tallada
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 # --- DIALOGOS Y TRANSICIONES DE ACTO ---
 func _al_tocar_diablo(body: Node2D) -> void:
@@ -838,6 +1164,12 @@ func _al_pulsar_btn1() -> void:
 		return
 
 	if acto == Acto.FIN:
+		GameManager.vida = GameManager.vida_max
+		GameManager.monedas = 0
+		GameManager.dano_espada = 1
+		GameManager.alcance_espada = 28.0
+		GameManager.nivel_espada = 1
+		GameManager.tiene_cincel = false
 		get_tree().reload_current_scene()
 		return
 
@@ -913,11 +1245,12 @@ func _generar_piedra_suelo(pos_custom: Vector2 = Vector2.ZERO) -> void:
 	var sitios: Array[Vector2] = [Vector2(bx + 140, 212.0), Vector2(bx + 235, 212.0), Vector2(bx + 95, 212.0), Vector2(bx + 285, 212.0)]
 	piedra_suelo = Area2D.new()
 	piedra_suelo.position = pos_custom if pos_custom != Vector2.ZERO else sitios[piedras_escondidas % sitios.size()]
-	var p_rect: ColorRect = ColorRect.new()
-	p_rect.size = Vector2(12, 8)
-	p_rect.position = Vector2(-6, -4)
-	p_rect.color = Color("#ffd166")
-	piedra_suelo.add_child(p_rect)
+	var spr_m: AnimatedSprite2D = AnimatedSprite2D.new()
+	spr_m.sprite_frames = frames_moneda
+	spr_m.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr_m.scale = Vector2(1.15, 1.15)
+	piedra_suelo.add_child(spr_m)
+	spr_m.play("default")
 	add_child(piedra_suelo)
 
 func _invocar_diablillo_obrero() -> void:
@@ -930,7 +1263,7 @@ func _invocar_diablillo_obrero() -> void:
 	var obrero: DiablilloObrero = DiablilloObrero.new()
 	obrero.add_to_group("enemigos")
 	obrero.position = Vector2(fraile_npc.position.x + 25.0, 210.0)
-	obrero.configurar(TEXTURA_DIABLO, destino, col, fila, self)
+	obrero.configurar(TEXTURA_DIABLO, frames_moneda, destino, col, fila, self)
 	add_child(obrero)
 
 func colocar_ladrillo_en_fachada(col: int, fila: int) -> void:
@@ -977,12 +1310,18 @@ func _iniciar_acto3_reliquias() -> void:
 
 	var agua: Area2D = Area2D.new()
 	agua.add_to_group("reliquias")
-	agua.position = pos_muro + Vector2(36.0, 4.0)
-	var frasco: ColorRect = ColorRect.new()
-	frasco.size = Vector2(10, 12)
-	frasco.position = Vector2(-5, -6)
-	frasco.color = Color("#4cc9f0")
-	agua.add_child(frasco)
+	agua.position = pos_muro + Vector2(36.0, 2.0)
+	agua.z_index = 12
+
+	var spr_agua: Sprite2D = Sprite2D.new()
+	spr_agua.texture = _crear_textura_agua_bendita()
+	spr_agua.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	spr_agua.scale = Vector2(1.3, 1.3)
+	agua.add_child(spr_agua)
+
+	var tw: Tween = create_tween().set_loops()
+	tw.tween_property(spr_agua, "position:y", -3.0, 0.5)
+	tw.tween_property(spr_agua, "position:y", 3.0, 0.5)
 	add_child(agua)
 
 	panel.visible = true
@@ -1016,14 +1355,31 @@ func _completar_grabado_piedra() -> void:
 	btn1.pressed.connect(func() -> void: panel.visible = false, CONNECT_ONE_SHOT)
 	actualizar_hud()
 
-# --- ACTO 5: CLIMAX DEL ALBA Y JEFE ---
+# --- ACTO 5: CLIMAX DEL ALBA Y CONTINUACION A LA CANTERA ---
 func _iniciar_acto5_alba_sigilo() -> void:
 	acto = Acto.ACTO5_ALBA_SIGILO
-	tiempo_alba = 65.0
+	tiempo_alba = 50.0
 	_actualizar_cielo_por_acto()
 	_invocar_demonio(Vector2(jugador.global_position.x + 75.0, jugador.global_position.y - 25.0), "jefe", true)
 	actualizar_hud()
 
+
+	var m_normal: AudioStreamPlayer = get_node_or_null("MusicaPropia")
+	if m_normal:
+		m_normal.stop()
+	var stream_jefe: AudioStream = null
+	for ruta in ["res://assets/musica_jefe_atrio.mp3", "res://assets/musica_jefe_atrio.ogg", "res://assets/musica_jefe_atrio.wav"]:
+		if ResourceLoader.exists(ruta):
+			stream_jefe = load(ruta)
+			break
+	if stream_jefe and not has_node("MusicaJefeAtrio"):
+		var rep_jefe: AudioStreamPlayer = AudioStreamPlayer.new()
+		rep_jefe.name = "MusicaJefeAtrio"
+		rep_jefe.stream = stream_jefe
+		rep_jefe.volume_db = 2.0
+		add_child(rep_jefe)
+		rep_jefe.play()
+		
 func _iniciar_acto5_jefe() -> void:
 	acto = Acto.ACTO5_ALBA_JEFE
 	barra_jefe.visible = true
@@ -1031,12 +1387,84 @@ func _iniciar_acto5_jefe() -> void:
 	_invocar_demonio(Vector2(jugador.global_position.x + 75.0, jugador.global_position.y - 20.0), "jefe", false)
 	actualizar_hud()
 
+
+
+func _abrir_portal_cantera_continuar(msg: String) -> void:
+	acto = Acto.ACTO6_PORTAL_CANTERA
+	barra_jefe.visible = false
+	_actualizar_cielo_por_acto()
+	actualizar_hud()
+
+	if not is_instance_valid(portal_cantera):
+		portal_cantera = Area2D.new()
+		portal_cantera.position = jugador.global_position + Vector2(64.0, -6.0)
+		portal_cantera.z_index = 8
+
+		var aura_ext: ColorRect = ColorRect.new()
+		aura_ext.size = Vector2(26, 38)
+		aura_ext.position = Vector2(-13, -19)
+		aura_ext.color = Color("#7209b7")
+		portal_cantera.add_child(aura_ext)
+
+		var nucleo: ColorRect = ColorRect.new()
+		nucleo.size = Vector2(14, 26)
+		nucleo.position = Vector2(-7, -13)
+		nucleo.color = Color("#ff2a55")
+		portal_cantera.add_child(nucleo)
+
+		var lbl_p: Label = Label.new()
+		lbl_p.text = "[E] Cantera Pichincha"
+		lbl_p.position = Vector2(-46, -34)
+		lbl_p.add_theme_font_size_override("font_size", 8)
+		lbl_p.add_theme_color_override("font_color", Color("#ffd166"))
+		lbl_p.add_theme_color_override("font_outline_color", Color.BLACK)
+		lbl_p.add_theme_constant_override("outline_size", 2)
+		portal_cantera.add_child(lbl_p)
+
+		var col: CollisionShape2D = CollisionShape2D.new()
+		var rect: RectangleShape2D = RectangleShape2D.new()
+		rect.size = Vector2(28, 40)
+		col.shape = rect
+		portal_cantera.add_child(col)
+
+		var tw: Tween = create_tween().set_loops()
+		tw.tween_property(nucleo, "scale", Vector2(1.2, 1.05), 0.4)
+		tw.tween_property(nucleo, "scale", Vector2(0.85, 0.95), 0.4)
+
+		add_child(portal_cantera)
+
+	panel.visible = true
+	texto.text = msg
+	btn1.text = "¡Seguir al Diablo!"
+	btn1.visible = true
+	btn2.visible = false
+	btn1.pressed.connect(func() -> void:
+		panel.visible = false
+	, CONNECT_ONE_SHOT)
+
 func _invocar_demonio(pos: Vector2, rol: String, inmortal_alba: bool) -> void:
 	var demonio: EnemigoDemonio = EnemigoDemonio.new()
 	demonio.add_to_group("enemigos")
 	demonio.global_position = pos
 	demonio.configurar(TEXTURA_DIABLO, rol, inmortal_alba, self)
 	add_child(demonio)
+
+	# Garantiza que en cuanto el demonio muera y salga del arbol, sume al contador SI O SI
+	demonio.tree_exiting.connect(func() -> void:
+		if acto == Acto.ACTO2_OLEADAS and not inmortal_alba:
+			if demonio.vida <= 0 or demonio.muerto:
+				_sumar_baja_segura(rol == "subjefe", demonio.global_position)
+	)
+	
+func _sumar_baja_segura(era_subjefe: bool, pos: Vector2) -> void:
+	if acto != Acto.ACTO2_OLEADAS:
+		return
+	_soltar_botin(pos)
+	bajas_oleada += 4 if era_subjefe else 1
+	actualizar_hud()
+	if bajas_oleada >= META_BAJAS:
+		_limpiar_enemigos_y_balas()
+		_iniciar_acto3_reliquias()
 
 func disparar_flecha_desde(origen: Vector2, dir: Vector2, velocidad: float = 175.0) -> void:
 	var flecha: Area2D = Area2D.new()
@@ -1067,20 +1495,12 @@ func _mover_flechas(delta: float) -> void:
 		elif vida_f <= 0.0:
 			f.queue_free()
 
-func registrar_baja(era_jefe: bool, era_subjefe: bool, pos: Vector2) -> void:
+func registrar_baja(era_jefe: bool, _era_subjefe: bool, _pos: Vector2) -> void:
 	if era_jefe:
 		_limpiar_enemigos_y_balas()
-		reproducir_tono(523.25, 0.55, 0.35)
-		_victoria("¡Ganaste! Venciste al Diablo Mayor antes del alba y salvaste tu alma.")
-		return
+		reproducir_tono(523.25, 0.45, 0.30)
+		_abrir_portal_cantera_continuar("¡El Diablo Mayor escapó herido hacia la Cantera del Pichincha! Cruza el portal para destruir el contrato.")
 
-	_soltar_botin(pos)
-	bajas_oleada += 3 if era_subjefe else 1
-	actualizar_hud()
-
-	if bajas_oleada >= META_BAJAS and acto == Acto.ACTO2_OLEADAS:
-		_limpiar_enemigos_y_balas()
-		_iniciar_acto3_reliquias()
 
 func _limpiar_enemigos_y_balas() -> void:
 	for e in get_tree().get_nodes_in_group("enemigos"):
@@ -1089,18 +1509,6 @@ func _limpiar_enemigos_y_balas() -> void:
 	for b in get_tree().get_nodes_in_group("balas"):
 		if is_instance_valid(b):
 			b.queue_free()
-
-func _victoria(msg: String) -> void:
-	acto = Acto.FIN
-	_actualizar_cielo_por_acto()
-	barra_jefe.visible = false
-	panel.visible = true
-	texto.text = msg
-	btn1.text = "Jugar otra vez"
-	btn1.visible = true
-	btn2.text = "Ver Créditos"
-	btn2.visible = true
-	actualizar_hud()
 
 func game_over() -> void:
 	if acto == Acto.FIN:
@@ -1128,7 +1536,7 @@ class DiablilloObrero extends Area2D:
 	var anim_t: float = 0.0
 	var spr: Sprite2D
 
-	func configurar(tex: Texture2D, p_dest: Vector2, p_col: int, p_fila: int, p_juego: Node) -> void:
+	func configurar(tex: Texture2D, tex_moneda: SpriteFrames, p_dest: Vector2, p_col: int, p_fila: int, p_juego: Node) -> void:
 		dest = p_dest
 		col_idx = p_col
 		fila_idx = p_fila
@@ -1143,11 +1551,13 @@ class DiablilloObrero extends Area2D:
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(spr)
 
-		var bloque: ColorRect = ColorRect.new()
-		bloque.size = Vector2(10, 6)
-		bloque.position = Vector2(-5, -14)
-		bloque.color = Color("#ffd166")
-		add_child(bloque)
+		var moneda_spr: AnimatedSprite2D = AnimatedSprite2D.new()
+		moneda_spr.sprite_frames = tex_moneda
+		moneda_spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		moneda_spr.position = Vector2(0, -15)
+		moneda_spr.scale = Vector2(0.95, 0.95)
+		add_child(moneda_spr)
+		moneda_spr.play("default")
 
 	func _process(delta: float) -> void:
 		anim_t += delta
@@ -1170,6 +1580,7 @@ class EnemigoDemonio extends Area2D:
 	var vel: float = 44.0
 	var rol: String = "normal"
 	var inmortal: bool = false
+	var muerto: bool = false
 	var juego: Node = null
 	var anim_t: float = 0.0
 	var cd_fuego: float = 1.7
@@ -1179,8 +1590,17 @@ class EnemigoDemonio extends Area2D:
 		rol = p_rol
 		inmortal = p_inmortal
 		juego = p_juego
-		vida = 100 if rol == "jefe" else (18 if rol == "subjefe" else 3)
+		vida = 100 if rol == "jefe" else (10 if rol == "subjefe" else 3)
 		vel = 42.0 if rol == "jefe" else (36.0 if rol == "tirador" else 46.0)
+
+		collision_layer = 2
+		collision_mask = 1
+
+		var col: CollisionShape2D = CollisionShape2D.new()
+		var circ: CircleShape2D = CircleShape2D.new()
+		circ.radius = 20.0 if rol == "jefe" else (15.0 if rol == "subjefe" else 12.0)
+		col.shape = circ
+		add_child(col)
 
 		spr = Sprite2D.new()
 		spr.texture = tex
@@ -1198,6 +1618,8 @@ class EnemigoDemonio extends Area2D:
 		add_child(spr)
 
 	func _process(delta: float) -> void:
+		if muerto:
+			return
 		anim_t += delta
 		var jug: Node2D = get_tree().get_first_node_in_group("jugador")
 		if not jug:
@@ -1219,26 +1641,31 @@ class EnemigoDemonio extends Area2D:
 					juego.disparar_flecha_desde(global_position, dir.rotated(0.28), 185.0)
 					juego.disparar_flecha_desde(global_position, dir.rotated(-0.28), 185.0)
 		elif rol == "tirador":
-			if dist > 125.0:
-				position += dir * vel * delta
-			elif dist < 80.0:
-				position -= dir * (vel * 0.7) * delta
-			position.y += sin(anim_t * 3.5) * 14.0 * delta
+			# Volador: mantiene altura alcanzable con salto simple para poder golpearlo facil
+			var altura_objetivo: float = jug.global_position.y - 24.0 + sin(anim_t * 3.5) * 10.0
+			position.y = move_toward(position.y, altura_objetivo, 45.0 * delta)
+			if dist > 115.0:
+				position.x += sign(dir.x) * vel * delta
+			elif dist < 70.0:
+				position.x -= sign(dir.x) * (vel * 0.7) * delta
 			cd_fuego -= delta
 			if cd_fuego <= 0.0 and is_instance_valid(juego):
 				cd_fuego = 2.0
 				juego.disparar_flecha_desde(global_position, dir, 175.0)
 		else:
+			# Melee terrestre: avanza directo hacia Cantuna
 			position += dir * vel * delta
 
 		if dist < (22.0 if rol == "jefe" else 14.0):
 			jug.recibir_dano(1)
 
-	func recibir_dano(cant: int, empuje: Vector2) -> void:
+	func recibir_dano(cant: int, empuje: Vector2 = Vector2.ZERO) -> void:
+		if muerto:
+			return
 		position += empuje * (0.2 if rol == "jefe" else 1.0)
 		modulate = Color(3, 3, 3)
 		get_tree().create_timer(0.08).timeout.connect(func() -> void:
-			if is_instance_valid(self):
+			if is_instance_valid(self) and not muerto:
 				modulate = Color.WHITE
 		)
 		if inmortal:
@@ -1247,6 +1674,9 @@ class EnemigoDemonio extends Area2D:
 		if rol == "jefe" and is_instance_valid(juego):
 			juego.barra_jefe.value = vida
 		if vida <= 0:
-			if is_instance_valid(juego):
-				juego.registrar_baja(rol == "jefe", rol == "subjefe", global_position)
+			muerto = true
+			remove_from_group("enemigos")
+			var controlador: Node = juego if is_instance_valid(juego) else get_tree().current_scene
+			if is_instance_valid(controlador) and controlador.has_method("registrar_baja"):
+				controlador.registrar_baja(rol == "jefe", rol == "subjefe", global_position)
 			queue_free()

@@ -9,6 +9,7 @@
 [ext_resource type="Texture2D" uid="uid://cwvbq0hmax7kv" path="res://assets/islands_.png" id="6_ff514"]
 [ext_resource type="Texture2D" uid="uid://b1ge4bqmysnta" path="res://assets/objects_.png" id="7_on8e2"]
 [ext_resource type="Texture2D" uid="uid://44tnoaourxmw" path="res://assets/cofre_cantuna.jpg" id="9_mhkq0"]
+[ext_resource type="PackedScene" uid="uid://elkqyvcaxiql" path="res://scenes/portal.tscn" id="10_0xpif"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_xrivr"]
 size = Vector2(45, 45)
@@ -197,8 +198,8 @@ script = ExtResource("1_eko8l")
 
 [node name="CieloFondo" type="Sprite2D" parent="." unique_id=1343176262]
 texture_filter = 1
-position = Vector2(600, 140)
-scale = Vector2(16, 5)
+position = Vector2(935.0001, 77.49998)
+scale = Vector2(32.541664, 10.984374)
 texture = ExtResource("2_on8e2")
 region_enabled = true
 region_rect = Rect2(0, 0, 96, 64)
@@ -276,3 +277,8 @@ tile_set = SubResource("TileSet_xrivr")
 position = Vector2(424.00003, 207)
 scale = Vector2(0.01658203, 0.01609375)
 texture = ExtResource("9_mhkq0")
+
+[node name="Portal" parent="." unique_id=1715352114 instance=ExtResource("10_0xpif")]
+position = Vector2(2204, 308)
+escena_destino = "uid://d3eojkiciupmj"
+nombre_destino = "Cantera del Pichincha"
