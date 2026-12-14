@@ -1,0 +1,17 @@
+{
+	"fraile_inicio": {
+		"texto": "Fray Jodoco: '¡Cantuña, si no acabas el atrio antes del alba, vas directo a la cárcel!'"
+	},
+	"cantuna_inicio": {
+		"texto": "Cantuña: '¡Imposible! Falta demasiada piedra... a este paso no llego ni de chiste.'"
+	},
+	"diablo_pacto": {
+		"texto": "Diablo: 'Dame tu alma y mis legiones terminan San Francisco antes del alba.'"
+	},
+	"mateo_pista": {
+		"texto": "Aprendiz Mateo: 'Cantuña, si escondes una piedra bajo tu poncho, el contrato del Diablo no valdrá.'"
+	},
+	"portal_cantera": {
+		"texto": "Camino a la Cantera del Pichincha: Aquí se extraen las piedras volcánicas para el templo."
+	}
+}
